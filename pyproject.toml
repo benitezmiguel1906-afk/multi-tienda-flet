@@ -3,7 +3,7 @@ name = "multi-tienda-flet"
 version = "1.0.0"
 description = "Aplicación accesible de gestión comercial y punto de venta para pequeñas tiendas."
 requires-python = ">=3.12,<3.13"
-dependencies = ["flet>=0.28.0,<0.29.0"]
+dependencies = ["flet>=0.28.0,<0.29.0", "openpyxl==3.1.5"]
 
 [tool.flet]
 product = "Multi Tienda"
