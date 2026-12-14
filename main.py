@@ -243,8 +243,7 @@ def money(value: Any) -> str:
 
 def number(value: Any, default: float = 0) -> float:
     try:
-        text = str(value).strip().replace(".", "").replace(",", ".")
-        return float(text) if text else default
+        return float(parse_number(value))
     except (TypeError, ValueError):
         return default
 
