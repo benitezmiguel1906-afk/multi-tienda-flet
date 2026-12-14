@@ -31,7 +31,7 @@ jobs:
       - name: Instalar Flet CLI y dependencias
         run: |
           python -m pip install --upgrade pip
-          python -m pip install 'flet-cli==0.28.3'
+          python -m pip install 'flet-cli>=0.28.0,<0.29.0'
           python -m pip install -r requirements.txt
 
       - name: Construir APK
