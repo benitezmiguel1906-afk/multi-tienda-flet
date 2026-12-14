@@ -27,7 +27,7 @@ La app crea `datos_tienda.json` dentro del almacenamiento que Flet exponga media
 3. Usá la rama `main` o `master`. Un push inicia la compilación automáticamente. También podés abrir **Actions**, elegir **Compilar APK Android** y ejecutar **Run workflow**.
 4. Al terminar en verde, descargá el artefacto `multi-tienda-flet-apk` desde la página de la ejecución; ahí estará el APK.
 
-El workflow usa Python 3.12, instala Flet y ejecuta `flet build apk --yes --verbose` en un runner Ubuntu de GitHub. La primera compilación puede tardar porque Flet instala Flutter y las herramientas Android necesarias.
+El workflow usa Python 3.12, instala Flet y ejecuta `flet build apk --verbose` en un runner Ubuntu de GitHub. La primera compilación puede tardar porque Flet instala Flutter y las herramientas Android necesarias.
 
 ## Ejecución local
 

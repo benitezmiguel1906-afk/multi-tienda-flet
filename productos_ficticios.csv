@@ -1,0 +1,51 @@
+﻿nombre,descripcion,precio_minorista,precio_mayorista,costo,codigo,unidad,stock,stock_minimo
+Arroz 1 kg,Producto ficticio de demostración: arroz,3350,3015,2345,DEMO0001,ud,6,3
+Yerba mate 1 kg,Producto ficticio de demostración: yerba mate,3700,3330,2590,DEMO0002,ud,7,4
+Azúcar 1 kg,Producto ficticio de demostración: azúcar,4050,3645,2835,DEMO0003,ud,8,5
+Aceite vegetal 900 ml,Producto ficticio de demostración: aceite vegetal,4400,3960,3080,DEMO0004,ud,9,2
+Harina 1 kg,Producto ficticio de demostración: harina,4750,4275,3325,DEMO0005,ud,10,3
+Leche entera 1 l,Producto ficticio de demostración: leche entera,5100,4590,3570,DEMO0006,ud,11,4
+Fideos 500 g,Producto ficticio de demostración: fideos,5450,4905,3815,DEMO0007,ud,12,5
+Sal fina 1 kg,Producto ficticio de demostración: sal fina,5800,5220,4060,DEMO0008,ud,13,2
+Jabón de tocador unidad,Producto ficticio de demostración: jabón de tocador,6150,5535,4305,DEMO0009,ud,14,3
+Agua mineral 1.5 l,Producto ficticio de demostración: agua mineral,6500,5850,4550,DEMO0010,ud,15,4
+Galletitas paquete,Producto ficticio de demostración: galletitas,6850,6165,4795,DEMO0011,ud,16,5
+Café molido 250 g,Producto ficticio de demostración: café molido,7200,6480,5040,DEMO0012,ud,5,2
+Té negro caja,Producto ficticio de demostración: té negro,7550,6795,5285,DEMO0013,ud,6,3
+Jugo en polvo sobre,Producto ficticio de demostración: jugo en polvo,7900,7110,5530,DEMO0014,ud,7,4
+Detergente 500 ml,Producto ficticio de demostración: detergente,8250,7425,5775,DEMO0015,ud,8,5
+Lavandina 1 l,Producto ficticio de demostración: lavandina,8600,7740,6020,DEMO0016,ud,9,2
+Papel higiénico rollo,Producto ficticio de demostración: papel higiénico,8950,8055,6265,DEMO0017,ud,10,3
+Shampoo 400 ml,Producto ficticio de demostración: shampoo,9300,8370,6510,DEMO0018,ud,11,4
+Pasta dental 90 g,Producto ficticio de demostración: pasta dental,9650,8685,6755,DEMO0019,ud,12,5
+Atún en lata 170 g,Producto ficticio de demostración: atún en lata,10000,9000,7000,DEMO0020,ud,13,2
+Poroto 1 kg,Producto ficticio de demostración: poroto,10350,9315,7245,DEMO0021,ud,14,3
+Lenteja 1 kg,Producto ficticio de demostración: lenteja,10700,9630,7490,DEMO0022,ud,15,4
+Maíz enlatado 300 g,Producto ficticio de demostración: maíz enlatado,11050,9945,7735,DEMO0023,ud,16,5
+Mayonesa 250 g,Producto ficticio de demostración: mayonesa,11400,10260,7980,DEMO0024,ud,5,2
+Ketchup 250 g,Producto ficticio de demostración: ketchup,11750,10575,8225,DEMO0025,ud,6,3
+Mermelada 400 g,Producto ficticio de demostración: mermelada,12100,10890,8470,DEMO0026,ud,7,4
+Manteca 200 g,Producto ficticio de demostración: manteca,12450,11205,8715,DEMO0027,ud,8,5
+Queso 500 g,Producto ficticio de demostración: queso,12800,11520,8960,DEMO0028,ud,9,2
+Yogur 1 l,Producto ficticio de demostración: yogur,13150,11835,9205,DEMO0029,ud,10,3
+Gaseosa 2 l,Producto ficticio de demostración: gaseosa,13500,12150,9450,DEMO0030,ud,11,4
+Galleta salada paquete,Producto ficticio de demostración: galleta salada,13850,12465,9695,DEMO0031,ud,12,5
+Caldo caja,Producto ficticio de demostración: caldo,14200,12780,9940,DEMO0032,ud,13,2
+Vinagre 500 ml,Producto ficticio de demostración: vinagre,14550,13095,10185,DEMO0033,ud,14,3
+Salsa de tomate 340 g,Producto ficticio de demostración: salsa de tomate,14900,13410,10430,DEMO0034,ud,15,4
+Chocolate barra,Producto ficticio de demostración: chocolate,15250,13725,10675,DEMO0035,ud,16,5
+Caramelo unidad,Producto ficticio de demostración: caramelo,15600,14040,10920,DEMO0036,ud,5,2
+Pañal paquete,Producto ficticio de demostración: pañal,15950,14355,11165,DEMO0037,ud,6,3
+Esponja unidad,Producto ficticio de demostración: esponja,16300,14670,11410,DEMO0038,ud,7,4
+Bolsa de residuos rollo,Producto ficticio de demostración: bolsa de residuos,16650,14985,11655,DEMO0039,ud,8,5
+Fósforo caja,Producto ficticio de demostración: fósforo,17000,15300,11900,DEMO0040,ud,9,2
+Vela unidad,Producto ficticio de demostración: vela,17350,15615,12145,DEMO0041,ud,10,3
+Jabón en polvo 1 kg,Producto ficticio de demostración: jabón en polvo,17700,15930,12390,DEMO0042,ud,11,4
+Suavizante 1 l,Producto ficticio de demostración: suavizante,18050,16245,12635,DEMO0043,ud,12,5
+Desodorante 150 ml,Producto ficticio de demostración: desodorante,18400,16560,12880,DEMO0044,ud,13,2
+Avena 500 g,Producto ficticio de demostración: avena,18750,16875,13125,DEMO0045,ud,14,3
+Polenta 1 kg,Producto ficticio de demostración: polenta,19100,17190,13370,DEMO0046,ud,15,4
+Pan rallado 500 g,Producto ficticio de demostración: pan rallado,19450,17505,13615,DEMO0047,ud,16,5
+Sardina en lata 125 g,Producto ficticio de demostración: sardina en lata,19800,17820,13860,DEMO0048,ud,5,2
+Agua saborizada 1.5 l,Producto ficticio de demostración: agua saborizada,20150,18135,14105,DEMO0049,ud,6,3
+Maní tostado 250 g,Producto ficticio de demostración: maní tostado,20500,18450,14350,DEMO0050,ud,7,4

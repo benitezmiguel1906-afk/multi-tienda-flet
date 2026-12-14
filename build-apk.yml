@@ -1,0 +1,49 @@
+name: Compilar APK Android
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    name: Construir APK con Flet
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Instalar Flet CLI y dependencias
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install 'flet-cli>=0.28.0,<0.29.0'
+          python -m pip install -r requirements.txt
+
+      - name: Construir APK
+        run: flet build apk --verbose
+
+      - name: Confirmar APK generado
+        run: test -n "$(find build/apk -maxdepth 1 -type f -name '*.apk' -print -quit)"
+
+      - name: Subir APK como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: multi-tienda-flet-apk
+          path: build/apk/*.apk
+          if-no-files-found: error
+          retention-days: 14

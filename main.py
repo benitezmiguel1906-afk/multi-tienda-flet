@@ -1,13 +1,170 @@
 """Multi Tienda: gestión comercial accesible para Android con Flet."""
 from __future__ import annotations
 
+import csv
+import io
 import json
 import os
+import shutil
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
 import flet as ft
+
+try:
+    from openpyxl import load_workbook
+except ImportError:
+    load_workbook = None
+
+PRODUCT_FIELDS = ("name", "description", "retail", "wholesale", "cost", "code", "unit", "stock", "min_stock")
+PRODUCT_HEADERS = ("nombre", "descripcion", "precio_minorista", "precio_mayorista", "costo", "codigo", "unidad", "stock", "stock_minimo")
+
+
+def parse_number(value: Any, *, integer: bool = False) -> float | int:
+    """Parse Spanish/Paraguayan numbers without silently treating invalid values as zero."""
+    if value is None or str(value).strip() == "":
+        return 0 if integer else 0.0
+    if isinstance(value, (int, float)):
+        result = float(value)
+    else:
+        text = str(value).strip().replace("Gs", "").replace("gs", "").replace(" ", "")
+        if "," in text and "." in text:
+            if text.rfind(",") > text.rfind("."):
+                text = text.replace(".", "").replace(",", ".")
+            else:
+                text = text.replace(",", "")
+        elif "," in text:
+            text = text.replace(",", ".")
+        elif text.count(".") > 1 or ("." in text and len(text.rsplit(".", 1)[1]) == 3):
+            text = text.replace(".", "")
+        result = float(text)
+    if result < 0:
+        raise ValueError("No se permiten números negativos.")
+    return int(round(result)) if integer else result
+
+
+def read_product_import(path: str | Path) -> tuple[list[dict[str, Any]], list[str]]:
+    """Read/validate supported CSV or XLSX files; no data is changed by this function."""
+    file_path = Path(path)
+    suffix = file_path.suffix.lower()
+    if suffix == ".csv":
+        raw = file_path.read_bytes()
+        text = None
+        for encoding in ("utf-8-sig", "cp1252", "latin-1"):
+            try:
+                text = raw.decode(encoding)
+                break
+            except UnicodeDecodeError:
+                continue
+        if text is None:
+            raise ValueError("No se pudo leer la codificación del CSV.")
+        try:
+            sample = text[:4096]
+            dialect = csv.Sniffer().sniff(sample, delimiters=";,\t")
+        except csv.Error:
+            dialect = csv.excel
+        rows = list(csv.reader(io.StringIO(text), dialect))
+    elif suffix in (".xlsx", ".xlsm"):
+        if load_workbook is None:
+            raise ValueError("No está disponible el lector XLSX.")
+        book = load_workbook(file_path, read_only=True, data_only=True)
+        sheet = book.active
+        rows = list(sheet.iter_rows(values_only=True))
+        book.close()
+    else:
+        raise ValueError("Elegí un archivo .csv o .xlsx.")
+    if len(rows) < 2:
+        raise ValueError("El archivo debe tener encabezados y al menos un producto.")
+    normalize = lambda x: str(x or "").strip().casefold().replace(" ", "_").replace("á", "a").replace("é", "e").replace("í", "i").replace("ó", "o").replace("ú", "u")
+    aliases = {"nombre": "name", "name": "name", "descripcion": "description", "description": "description", "precio_minorista": "retail", "retail": "retail", "precio_mayorista": "wholesale", "wholesale": "wholesale", "costo": "cost", "cost": "cost", "codigo": "code", "codigo_barras": "code", "code": "code", "unidad": "unit", "unit": "unit", "stock": "stock", "stock_minimo": "min_stock", "min_stock": "min_stock"}
+    headers = [aliases.get(normalize(h)) for h in rows[0]]
+    if "name" not in headers:
+        raise ValueError("Falta el encabezado obligatorio 'nombre'.")
+    parsed, errors = [], []
+    seen_codes: set[str] = set()
+    for row_num, row in enumerate(rows[1:], start=2):
+        if not any(str(v or "").strip() for v in row):
+            continue
+        values = {headers[i]: (row[i] if i < len(row) else "") for i in range(len(headers)) if headers[i]}
+        name = str(values.get("name") or "").strip()
+        if not name:
+            errors.append(f"Fila {row_num}: falta el nombre.")
+            continue
+        item: dict[str, Any] = {"name": name, "description": str(values.get("description") or "").strip(), "code": str(values.get("code") or "").strip(), "unit": str(values.get("unit") or "ud").strip() or "ud"}
+        invalid = False
+        for field in ("retail", "wholesale", "cost", "stock", "min_stock"):
+            try:
+                item[field] = parse_number(values.get(field), integer=field in ("retail", "wholesale", "cost"))
+            except (ValueError, TypeError):
+                errors.append(f"Fila {row_num}: valor inválido en {field}.")
+                invalid = True
+                break
+        codekey = item["code"].casefold()
+        if codekey and codekey in seen_codes:
+            errors.append(f"Fila {row_num}: código repetido dentro del archivo ({item['code']}).")
+            invalid = True
+        if codekey:
+            seen_codes.add(codekey)
+        if not invalid:
+            parsed.append(item)
+    return parsed, errors
+
+
+def atomic_save_json(path: Path, data: dict[str, Any]) -> None:
+    """Write atomically; a failed serialization leaves the prior file intact."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    try:
+        with temporary.open("w", encoding="utf-8") as file:
+            json.dump(data, file, ensure_ascii=False, indent=2)
+            file.flush()
+            os.fsync(file.fileno())
+        temporary.replace(path)
+    finally:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+def json_backup(path: Path) -> Path | None:
+    if not path.exists():
+        return None
+    backup = path.with_name(path.stem + "_respaldo_" + datetime.now().strftime("%Y%m%d_%H%M%S") + path.suffix)
+    shutil.copy2(path, backup)
+    return backup
+
+
+def import_products(data: dict[str, Any], incoming: list[dict[str, Any]], path: Path) -> tuple[int, list[str]]:
+    """Validate duplicates and persist all imported products as one rollback-safe operation."""
+    existing_codes = {str(p.get("code", "")).strip().casefold() for p in data["products"] if str(p.get("code", "")).strip()}
+    existing_names = {str(p.get("name", "")).strip().casefold() for p in data["products"]}
+    accepted, skipped = [], []
+    for item in incoming:
+        code = str(item.get("code", "")).strip().casefold()
+        name = str(item.get("name", "")).strip().casefold()
+        if (code and code in existing_codes) or name in existing_names:
+            skipped.append(str(item.get("name", "Producto")))
+            continue
+        existing_names.add(name)
+        if code:
+            existing_codes.add(code)
+        accepted.append({**item, "id": make_id("prod"), "show_catalog": True})
+    if not accepted:
+        return 0, skipped
+    backup = json_backup(path)
+    before = list(data["products"])
+    data["products"].extend(accepted)
+    try:
+        atomic_save_json(path, data)
+    except Exception:
+        data["products"] = before
+        raise
+    return len(accepted), skipped
+
+
+def make_id(prefix: str) -> str:
+    return f"{prefix}-{datetime.now().strftime('%Y%m%d%H%M%S%f')}" 
 
 APP_TITLE = "Multi Tienda"
 DATA_FILE = "datos_tienda.json"
@@ -49,31 +206,31 @@ def empty_data() -> dict[str, Any]:
 
 def load_data() -> dict[str, Any]:
     path = data_path()
+    if not path.exists():
+        return empty_data()
     try:
         with path.open("r", encoding="utf-8") as file:
             loaded = json.load(file)
         if not isinstance(loaded, dict):
-            return empty_data()
+            raise ValueError("El archivo de datos no tiene el formato esperado; no se modificó.")
+        # Preserve unknown legacy fields as well as supported records.
         base = empty_data()
+        base.update(loaded)
         for key in ("products", "customers", "sales", "expenses", "promotions"):
-            if isinstance(loaded.get(key), list):
-                base[key] = loaded[key]
+            if not isinstance(base.get(key), list):
+                base[key] = []
+        merged_settings = empty_data()["settings"]
         if isinstance(loaded.get("settings"), dict):
-            base["settings"].update(loaded["settings"])
+            merged_settings.update(loaded["settings"])
+        base["settings"] = merged_settings
         base["next_sale_number"] = max(1, int(loaded.get("next_sale_number", 1)))
         return base
-    except (OSError, json.JSONDecodeError, TypeError, ValueError):
-        return empty_data()
+    except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+        raise RuntimeError(f"No se pudieron leer los datos existentes. Se conservaron sin cambios: {exc}") from exc
 
 
 def save_data(data: dict[str, Any]) -> None:
-    path = data_path()
-    temporary = path.with_suffix(".json.tmp")
-    with temporary.open("w", encoding="utf-8") as file:
-        json.dump(data, file, ensure_ascii=False, indent=2)
-        file.flush()
-        os.fsync(file.fileno())
-    temporary.replace(path)
+    atomic_save_json(data_path(), data)
 
 
 def money(value: Any) -> str:
@@ -117,7 +274,7 @@ def main(page: ft.Page) -> None:
     cart: dict[str, int] = {}
 
     def notify(message: str, error: bool = False) -> None:
-        page.open(ft.SnackBar(content=ft.Text(message), duration=4500))
+        page.open(ft.SnackBar(content=ft.Semantics(content=ft.Text(message), label=message, live_region=True), duration=4500))
 
     def persist(message: str = "Cambios guardados.") -> None:
         try:
@@ -146,9 +303,12 @@ def main(page: ft.Page) -> None:
         )
 
     def button(label: str, handler: Any, icon: str | None = None) -> ft.Control:
+        colors = {"Inicio": "#1565C0", "Guardar": "#2E7D32", "Confirmar venta": "#2E7D32", "Eliminar": "#B71C1C"}
+        color = next((v for k, v in colors.items() if label.startswith(k)), "#1565C0")
         return ft.ElevatedButton(
             text=label, tooltip=label, icon=icon, on_click=handler,
-            height=52, style=ft.ButtonStyle(padding=ft.padding.symmetric(horizontal=18, vertical=12)),
+            height=56, bgcolor=color, color=ft.Colors.WHITE,
+            style=ft.ButtonStyle(padding=ft.padding.symmetric(horizontal=18, vertical=12)),
         )
 
     def section_card(title: str, body: str) -> ft.Control:
@@ -232,6 +392,37 @@ def main(page: ft.Page) -> None:
 
         return heading("Ajustes") + [name, phone, country, point_rate, color, printer, button("Guardar ajustes", save_settings, ft.Icons.SAVE)]
 
+    def edit_product(product_id: str) -> None:
+        product = find_product(product_id)
+        if not product:
+            notify("El producto ya no existe.", error=True)
+            return
+        fields = {key: input_field(label, str(product.get(key, ""))) for key, label in (
+            ("name", "Nombre"), ("description", "Descripción"), ("retail", "Precio minorista Gs"),
+            ("wholesale", "Precio mayorista Gs"), ("cost", "Costo Gs"), ("code", "Código"),
+            ("unit", "Unidad"), ("stock", "Stock"), ("min_stock", "Stock mínimo"))}
+        def save_edit(_: Any) -> None:
+            if not fields["name"].value.strip():
+                notify("El nombre es obligatorio.", error=True); return
+            code = fields["code"].value.strip().casefold()
+            if code and any(p is not product and str(p.get("code", "")).strip().casefold() == code for p in data["products"]):
+                notify("Ese código ya está asignado a otro producto.", error=True); return
+            before = dict(product)
+            try:
+                candidate = {**product, "name": fields["name"].value.strip(), "description": fields["description"].value.strip(),
+                    "code": fields["code"].value.strip(), "unit": fields["unit"].value.strip() or "ud",
+                    "retail": parse_number(fields["retail"].value, integer=True), "wholesale": parse_number(fields["wholesale"].value, integer=True),
+                    "cost": parse_number(fields["cost"].value, integer=True), "stock": parse_number(fields["stock"].value),
+                    "min_stock": parse_number(fields["min_stock"].value)}
+                product.update(candidate); save_data(data)
+            except (ValueError, OSError) as exc:
+                product.clear(); product.update(before); notify(f"No se pudo guardar: {exc}", error=True); return
+            page.close(dialog); notify("Producto actualizado."); render()
+        dialog = ft.AlertDialog(modal=True, title=ft.Text(f"Editar {product.get('name', 'producto')}"),
+            content=ft.Column(list(fields.values()), tight=True, scroll=ft.ScrollMode.AUTO, height=450),
+            actions=[ft.TextButton("Cancelar", on_click=lambda e: page.close(dialog)), ft.TextButton("Guardar cambios", on_click=save_edit)])
+        page.open(dialog)
+
     def render_products() -> list[ft.Control]:
         search = input_field("Buscar producto por nombre o código")
         name = input_field("Nombre del producto")
@@ -245,6 +436,48 @@ def main(page: ft.Page) -> None:
         minimum = input_field("Stock mínimo para alerta")
         catalog = ft.Checkbox(label="Mostrar en catálogo", value=True, tooltip="Mostrar este producto en el catálogo para compartir")
         listing = ft.Column(spacing=8)
+        picker = ft.FilePicker()
+        page.overlay.append(picker)
+
+        def import_result(event: Any) -> None:
+            if not event.files:
+                return
+            picked = event.files[0]
+            local_path = getattr(picked, "path", None)
+            try:
+                if local_path and Path(local_path).is_file():
+                    incoming, errors = read_product_import(local_path)
+                elif getattr(picked, "bytes", None):
+                    temp = data_path().with_name("importacion_temporal" + Path(picked.name).suffix)
+                    temp.write_bytes(picked.bytes)
+                    try:
+                        incoming, errors = read_product_import(temp)
+                    finally:
+                        temp.unlink(missing_ok=True)
+                else:
+                    notify("Android no entregó una ruta local ni el contenido del archivo. No se importó.", error=True); return
+            except Exception as exc:
+                notify(f"No se pudo leer el archivo: {exc}", error=True); return
+            duplicate_names = {str(p.get("name", "")).strip().casefold() for p in data["products"]}
+            duplicate_codes = {str(p.get("code", "")).strip().casefold() for p in data["products"] if p.get("code")}
+            dup = [x for x in incoming if x["name"].casefold() in duplicate_names or (x["code"] and x["code"].casefold() in duplicate_codes)]
+            valid = [x for x in incoming if x not in dup]
+            preview = [ft.Text(f"Archivo: {picked.name}"), ft.Text(f"Productos válidos: {len(valid)}"), ft.Text(f"Duplicados existentes que se omitirían: {len(dup)}"), ft.Text(f"Filas con errores: {len(errors)}")]
+            preview.extend(ft.Text(f"Vista previa: {x['name']} · {money(x['retail'])} · stock {x['stock']}") for x in incoming[:8])
+            preview.extend(ft.Text(x) for x in errors[:8])
+            def apply_import(_: Any) -> None:
+                page.close(dialog)
+                try:
+                    count, skipped = import_products(data, incoming, data_path())
+                    notify(f"Importación terminada: {count} agregados, {len(skipped)} duplicados omitidos, {len(errors)} filas inválidas.")
+                    render()
+                except Exception as exc:
+                    notify(f"No se guardó la importación; los datos anteriores se conservaron: {exc}", error=True)
+            dialog = ft.AlertDialog(modal=True, title=ft.Text("Revisar importación"),
+                content=ft.Column(preview, tight=True, scroll=ft.ScrollMode.AUTO, height=400),
+                actions=[ft.TextButton("Cancelar", on_click=lambda e: page.close(dialog)), ft.TextButton("Importar productos válidos", on_click=apply_import)])
+            page.open(dialog)
+        picker.on_result = import_result
 
         def refresh_list(_: Any = None) -> None:
             query = (search.value or "").strip().casefold()
@@ -258,7 +491,7 @@ def main(page: ft.Page) -> None:
                 )
                 delete_button = button(f"Eliminar {product.get('name', 'producto')}", lambda e, pid=product["id"]: delete_product(pid), ft.Icons.DELETE)
                 listing.controls.append(section_card(str(product.get("name", "Producto")), text))
-                listing.controls.append(delete_button)
+                listing.controls.extend([button(f"Editar {product.get('name', 'producto')}", lambda e, pid=product["id"]: edit_product(pid), ft.Icons.EDIT), delete_button])
             if not matches:
                 listing.controls.append(ft.Text("No se encontraron productos."))
             page.update()
@@ -276,8 +509,14 @@ def main(page: ft.Page) -> None:
                 "unit": unit.value or "ud", "stock": number(stock.value), "min_stock": number(minimum.value),
                 "show_catalog": bool(catalog.value),
             }
+            if any(str(p.get("name", "")).strip().casefold() == item["name"].casefold() or
+                   (item["code"] and str(p.get("code", "")).strip().casefold() == item["code"].casefold()) for p in data["products"]):
+                notify("Ya existe un producto con ese nombre o código.", error=True); return
             data["products"].append(item)
-            persist_and_refresh("Producto agregado.")
+            try:
+                save_data(data); notify("Producto agregado."); render()
+            except OSError as exc:
+                data["products"].remove(item); notify(f"No se pudo guardar: {exc}", error=True)
 
         def copy_catalog(_: Any) -> None:
             items = [p for p in sorted_products() if p.get("show_catalog")]
@@ -297,6 +536,8 @@ def main(page: ft.Page) -> None:
         return heading("Productos y catálogo", "Agregá productos y prepará un texto de catálogo para copiar y compartir.") + [
             search, name, description, retail, wholesale, cost, code, unit, stock, minimum, catalog,
             button("Agregar producto", add_product, ft.Icons.ADD),
+            button("Importar CSV o XLSX", lambda e: picker.pick_files(dialog_title="Elegir CSV o XLSX", allowed_extensions=["csv", "xlsx"], allow_multiple=False), ft.Icons.UPLOAD_FILE),
+            ft.Text("Columnas de plantilla: nombre, descripcion, precio_minorista, precio_mayorista, costo, codigo, unidad, stock, stock_minimo. La importación revisa duplicados y muestra una vista previa antes de guardar."),
             button("Copiar texto del catálogo", copy_catalog, ft.Icons.SHARE),
             ft.Text("Productos registrados", size=20, weight=ft.FontWeight.BOLD), listing,
         ]
@@ -306,8 +547,12 @@ def main(page: ft.Page) -> None:
         if product is None:
             notify("El producto ya no existe.", error=True)
             return
-        data["products"] = [p for p in data["products"] if p.get("id") != product_id]
-        persist_and_refresh("Producto eliminado.")
+        old_products = data["products"]
+        data["products"] = [p for p in old_products if p.get("id") != product_id]
+        try:
+            save_data(data); notify("Producto eliminado."); render()
+        except OSError as exc:
+            data["products"] = old_products; notify(f"No se pudo eliminar: {exc}", error=True)
 
     def render_purchases() -> list[ft.Control]:
         products = sorted_products()
@@ -329,14 +574,19 @@ def main(page: ft.Page) -> None:
             if cost_value < 0:
                 notify("El costo no puede ser negativo.", error=True)
                 return
-            product["stock"] = number(product.get("stock")) + qty
-            product["cost"] = int(cost_value)
-            data["expenses"].append({
-                "id": make_id("expense"), "concept": (concept.value or "Compra de mercadería").strip(),
+            previous_stock, previous_cost = product.get("stock", 0), product.get("cost", 0)
+            expense = {"id": make_id("expense"), "concept": (concept.value or "Compra de mercadería").strip(),
                 "amount": int(round(qty * cost_value)), "date": now_text(), "source": "compra",
-                "product": product.get("name"), "quantity": qty,
-            })
-            persist_and_refresh("Compra registrada: se actualizó el stock, el costo y los gastos.")
+                "product": product.get("name"), "quantity": qty}
+            product["stock"] = number(previous_stock) + qty
+            product["cost"] = int(cost_value)
+            data["expenses"].append(expense)
+            try:
+                save_data(data); notify("Compra registrada: se actualizó el stock, el costo y los gastos."); render()
+            except OSError as exc:
+                product["stock"], product["cost"] = previous_stock, previous_cost
+                data["expenses"].remove(expense)
+                notify(f"No se pudo guardar la compra: {exc}", error=True)
 
         return heading("Compras") + [chooser, quantity, unit_cost, concept, button("Registrar compra y gasto", register, ft.Icons.SHOPPING_BAG)]
 
@@ -639,10 +889,9 @@ def main(page: ft.Page) -> None:
         page.clean()
         page.add(ft.Text(APP_TITLE, size=26, weight=ft.FontWeight.BOLD))
         page.add(ft.Text(f"Sección: {selected_section}", size=16))
-        page.add(ft.Column([
-            ft.Text("Secciones", size=18, weight=ft.FontWeight.BOLD),
-            *[button(section, lambda e, target=section: show_section(target)) for section in SECTIONS],
-        ], spacing=8))
+        section_select = ft.Dropdown(label="Ir a otra sección", tooltip="Elegí una sección", value=selected_section,
+            options=[ft.dropdown.Option(section) for section in SECTIONS], on_change=lambda e: show_section(section_select.value or "Inicio"))
+        page.add(ft.Row([button("Inicio", lambda e: show_section("Inicio"), ft.Icons.HOME), section_select], wrap=True, spacing=12))
         page.add(ft.Divider())
         page.add(ft.Column(renderers[selected_section](), spacing=12, expand=True, scroll=ft.ScrollMode.AUTO))
         page.update()
