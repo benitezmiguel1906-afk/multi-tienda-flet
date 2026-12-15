@@ -41,3 +41,17 @@ python main.py
 ## Comprobaciones antes de uso comercial
 
 El APK de Actions es una compilación de prueba, no una publicación verificada para producción. Probá la navegación con TalkBack, las altas, las ventas, la resta de stock, los puntos, la generación del ticket, las compras, el informe y la retención de datos al cerrar/abrir. Las impresoras Bluetooth y la emisión fiscal no están implementadas. Las ventas a crédito se registran como método de pago, pero no existe un módulo de cobro de saldos pendientes.
+
+
+## Cambios: productos e inventario
+
+En **Productos y catálogo**, la lista muestra hasta 20 productos por página. Podés cambiar de página y buscar por nombre o código; al buscar, vuelve a la primera página. El resumen de inventario incluye todos los productos, no solo la página visible: valor al costo, valor minorista y valor mayorista se muestran en líneas separadas. Si hay productos con existencias y algún precio/costo en cero, la app muestra un aviso de posibles totales incompletos. El stock admite cantidades fraccionarias.
+
+La importación acepta CSV/XLSX con `nombre`, `precio_minorista` (también `Precio`), `precio_mayorista`, `costo`, `codigo`, `unidad`, `stock` y `stock_minimo`. Importa solamente productos nuevos. Si encuentra un nombre o código duplicado, conserva el registro existente sin actualizarlo ni reemplazarlo; la vista previa indica qué se omitirá. No vuelvas a importar una planilla esperando que actualice entradas ya existentes. Si necesitás cambiar valores existentes, usá **Editar** producto por producto después de revisar una copia de seguridad.
+
+La lista de demostración tiene valores expresamente ficticios y aproximados en guaraníes; no son precios de mercado.
+
+- [Descargar CSV de productos ficticios](https://raw.githubusercontent.com/benitezmiguel1906-afk/multi-tienda-flet/main/productos_ficticios.csv)
+- [Descargar Excel de productos ficticios](https://github.com/benitezmiguel1906-afk/multi-tienda-flet/raw/refs/heads/main/productos_ficticios.xlsx)
+
+La actualización APK conserva la firma/datos existentes **no está verificada**. Antes de actualizar, exportá o respaldá `datos_tienda.json` si tenés datos importantes. No hay prueba en un teléfono real de esta compilación.
